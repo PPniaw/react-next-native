@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
-
-// Mock data - in a real app, this would come from a database
-const users = [
-  { id: 1, name: 'John Doe', email: 'john@example.com' },
-  { id: 2, name: 'Jane Smith', email: 'jane@example.com' }
-]
+import { prisma } from '../../../lib/prisma'
 
 export async function GET() {
-  return NextResponse.json(users)
+  try {
+    const users = await prisma.user.findMany({
+      orderBy: { createdAt: 'desc' }
+    })
+    return NextResponse.json(users)
+  } catch (error) {
+    console.error('Database error:', error)
+    return NextResponse.json(
+      { error: 'Failed to fetch users' },
+      { status: 500 }
+    )
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -22,18 +28,28 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const newUser = {
-      id: Date.now(),
-      name,
-      email
+    const newUser = await prisma.user.create({
+      data: {
+        name,
+        email
+      }
+    })
+
+    return NextResponse.json(newUser, { status: 201 })
+  } catch (error: any) {
+    console.error('Database error:', error)
+
+    // Handle unique constraint violation (duplicate email)
+    if (error.code === 'P2002') {
+      return NextResponse.json(
+        { error: 'Email already exists' },
+        { status: 409 }
+      )
     }
 
-    users.push(newUser)
-    return NextResponse.json(newUser, { status: 201 })
-  } catch (error) {
     return NextResponse.json(
-      { error: 'Invalid JSON' },
-      { status: 400 }
+      { error: 'Failed to create user' },
+      { status: 500 }
     )
   }
 }
